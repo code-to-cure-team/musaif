@@ -4,7 +4,7 @@
 
 **Team:** Code to Cure · **Track:** Track 3 – Healthcare Operations and Health Informatics
 
-**Live website:** https://batoolhaffar1-create.github.io/musaif/  
+**Live website:** https://code-to-cure-team.github.io/musaif/  
 **Demo video:** `Code to Cure_Demo` (in the team folder)  
 **Presentation:** `Code to Cure_Presentation` (in the team folder)
 
@@ -124,8 +124,8 @@ build.py            bundles src/ + data/ into one HTML file
 
 ## Links
 
-- **Code:** https://github.com/batoolhaffar1-create/musaif
-- **Website:** https://batoolhaffar1-create.github.io/musaif/
+- **Code:** https://github.com/code-to-cure-team/musaif
+- **Website:** https://code-to-cure-team.github.io/musaif/
 - **Demo video:** `Code to Cure_Demo` in the team folder
 
 ## Limitations
