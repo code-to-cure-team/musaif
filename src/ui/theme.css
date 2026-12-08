@@ -476,3 +476,27 @@ table.cm td.off { background: rgba(240, 120, 120, calc(.2 + var(--a) * .6)); }
 .ref-src.now { background: rgba(255,255,255,.05); }
 .ref-src.next { border-style: dashed; opacity: .85; }
 .ref-row .tiny { flex-basis: 100%; }
+
+/* Phones and narrow tablets: one column (this must come after the desktop hero layout above) */
+@media (max-width: 980px) {
+  .hero { grid-template-columns: minmax(0, 1fr); padding: 18px; }
+  .hero .viz { display: none; }
+}
+@media (max-width: 520px) {
+  .hero h1 { font-size: 30px; }
+  .hero p.lead2 { font-size: 15px; }
+  .tc-out b { font-size: 22px; }
+  table.cm { font-size: 10.5px; } table.cm th, table.cm td { padding: 3px 4px; }
+}
+@media (max-width: 980px) {
+  .view, .view > div, .col, .or-grid > *, .review > *, .resus > * { min-width: 0; max-width: 100%; }
+  .panel { min-width: 0; max-width: 100%; }
+  .panel .body { overflow-x: auto; }
+  .prose, .panel { overflow-wrap: anywhere; }
+  .prose { max-width: 100%; }
+  .panel table { min-width: 0; }
+}
+@media (max-width: 980px) {
+  .flow { grid-template-columns: minmax(0, 1fr) !important; grid-auto-flow: row !important; }
+  .flow > * { min-width: 0; }
+}
