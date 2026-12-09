@@ -27,7 +27,7 @@ During a cardiac arrest, orders, actions and times are spoken once, in seconds, 
 
 Musa’if is a human-supervised room assistant for resuscitation (RESUS) and the operating room (OR).
 
-1. **Listen.** It hears the team in English and Gulf Arabic, using the browser’s speech-to-text.
+1. **Listen.** It hears the team in English and Arabic, using the browser’s speech-to-text.
 2. **Read.** Our AI model, a Naive Bayes intent classifier we trained, reads the intent of each phrase. It shows its confidence and the words that decided it, and marks uncertain readings as **Unclear**.
 3. **Decide safely.** Fixed safety rules decide what may be proposed:
    - a medication *mention*, a *preparation*, an *order* and a *stated administration* are kept apart;
@@ -43,7 +43,7 @@ Musa’if is a human-supervised room assistant for resuscitation (RESUS) and the
 
 | Part | What we used |
 |---|---|
-| AI model | Our own multinomial Naive Bayes intent classifier, written in JavaScript with no libraries (`src/recognition/model.js`): 18 intents, English and Gulf Arabic, 2,043 training phrases and 340 held-out test phrases. Probabilities are calibrated, and the deciding words are shown for every reading |
+| AI model | Our own multinomial Naive Bayes intent classifier, written in JavaScript with no libraries (`src/recognition/model.js`): 18 intents, English and Arabic, 2,043 training phrases and 340 held-out test phrases. Probabilities are calibrated, and the deciding words are shown for every reading |
 | Safety layer | Rule-based parser (`src/recognition/nlu.js`) that the model cannot override |
 | Speech-to-text | Browser Web Speech API (Chrome/Edge), `en-US` and `ar-SA` |
 | Microphone and camera | `getUserMedia` with browser noise suppression, echo cancellation and auto gain; Web Audio level meter; camera preview with pixel-change zone |
@@ -104,7 +104,7 @@ The AI model reads intent better than keyword rules alone and explains itself, b
 | Recorder can stay with the patient | No | No | Yes | **Yes** |
 | Built for fast resuscitation events | Yes | Partly | No (built for consultations) | **Yes** |
 | Medication mention / order / administration kept apart | Manual | Manual | Not designed for it | **Yes, with safety tests** |
-| Gulf Arabic | Handwritten | Rarely | Rarely | **Yes** |
+| Arabic | Handwritten | Rarely | Rarely | **Yes** |
 | Every entry confirmed by a clinician | n/a | n/a | Reviewed after the visit | **Yes, live** |
 | Cost | Low | Licence | Licence | **Runs in a browser on existing devices** |
 

@@ -1,0 +1,137 @@
+/* Musa’if / inputs/inputs-ui.js – connects the mic and camera adapters to the RESUS screen. */
+(function () {
+  'use strict';
+  const MU = window.MUSAIF;
+  const $ = (id) => document.getElementById(id);
+  let mic = null, cam = null, bars = [], lastDetail = { mic: '', stt: '', cam: '' };
+
+  const U = () => MU.ui; const A = () => MU.app;
+  const t = (k) => U().t(k);
+
+  function init() {
+    mic = MU.mic.createMic({
+      onCapture: (s, d) => { A().mic.state = s; lastDetail.mic = d || ''; lastDetail.micBad = s === 'error' || s === 'denied' || s === 'unavailable'; refresh(); if (d && (s === 'error' || s === 'denied' || s === 'unavailable')) U().toast(t('mic') + ': ' + d); },
+      onStt: (s, d) => { A().mic.stt = s; lastDetail.stt = d || ''; lastDetail.sttBad = s === 'error' || s === 'denied'; refresh(); if (d && (s === 'error' || s === 'denied')) U().toast(t('stt') + ': ' + d); },
+      onLevel: (v) => drawLevel(v),
+      onPartial: (txt) => { const p = $('partial'); if (p) { p.textContent = txt ? '… ' + txt : ''; p.setAttribute('dir', 'auto'); } },
+      onFinal: (txt, conf, channel) => {
+        const app = A();
+        if (app.engine && app.engine.state === 'active') MU.handleTranscript(txt, { source: 'voice', channel, sttConfidence: conf });
+        else U().toast((app.lang === 'ar' ? 'سُمع (لا توجد جلسة نشطة – لم يُسجَّل): ' : 'Heard (no active session – not logged): ') + txt);
+      },
+      onSupport: (ok) => { A().mic.supported = ok; refresh(); },
+    });
+    A().mic.supported = mic.sttSupported;
+    A().mic.state = mic.capture;
+    A().mic.stt = mic.sttSupported ? 'off' : 'unavailable';
+    cam = MU.camera.createCamera({
+      onState: (s, d) => { A().cam.state = s; lastDetail.cam = d || ''; lastDetail.camBad = s === 'error' || s === 'denied' || s === 'unavailable'; refresh(); if (d && (s === 'error' || s === 'denied' || s === 'unavailable')) U().toast(t('camera') + ': ' + d); },
+      onZone: (z) => {
+        const box = document.querySelector('.cam .zone'); if (box) box.classList.toggle('active', z === 'active');
+        const zl = $('zoneLabel'); if (zl) zl.textContent = t('cam_zone') + ': ' + (z === 'active' ? t('zone_active') : t('zone_quiet'));
+        if (A().cam.log && A().engine && A().engine.state === 'active') { A().engine.addVision(z); U().bump(); }
+      },
+    });
+    A().cam.state = cam.state;
+  }
+
+  const levels = new Array(40).fill(0);
+  function drawLevel(v) {
+    levels.shift(); levels.push(v);
+    if (!bars.length || !bars[0].isConnected) return;
+    for (let i = 0; i < bars.length; i++) bars[i].style.height = Math.max(3, Math.round(levels[i] * 34)) + 'px';
+  }
+
+  function refresh() {
+    const app = A(); if (!app) return;
+    const mp = $('micPill'), cp = $('camPill');
+    if (mp) mp.innerHTML = U().pill(app.mic.state, t('st_' + app.mic.state)).replace('pill ', 'pill onlight ');
+    if (cp) cp.innerHTML = U().pill(app.cam.state, t('st_' + app.cam.state)).replace('pill ', 'pill onlight ');
+    const lb = $('bListen');
+    if (lb) { lb.textContent = mic.listening ? t('mic_stop') : t('mic_listen'); lb.className = 'btn ' + (mic.listening ? 'danger solid' : 'primary'); }
+    const ml = $('micLevel'); if (ml) ml.classList.toggle('on', app.mic.state === 'live');
+    const md = $('micDetail'); if (md) { md.innerHTML = (lastDetail.mic ? '<span style="color:' + (lastDetail.micBad ? 'var(--alert)' : 'var(--muted)') + '">' + U().esc((lastDetail.micBad ? '' : (app.lang === 'ar' ? 'الجهاز: ' : 'Device: ')) + lastDetail.mic) + '</span><br>' : '') + (lastDetail.stt && lastDetail.sttBad ? '<span style="color:var(--alert)">' + U().esc(lastDetail.stt) + '</span>' : ''); }
+    const cb = $('bCam'); if (cb) cb.textContent = cam.stream ? t('cam_stop') : t('cam_start');
+    const cd = $('camDetail'); if (cd) { cd.textContent = (lastDetail.cam && !lastDetail.camBad ? (app.lang === 'ar' ? 'الجهاز: ' : 'Device: ') : '') + lastDetail.cam; cd.style.color = lastDetail.camBad ? 'var(--alert)' : 'var(--muted)'; }
+    const ph = $('camPh'); if (ph) ph.hidden = !!cam.stream;
+    const rec = $('camRec'); if (rec) rec.hidden = !cam.stream;
+    MU.ui.renderHealth();
+    if (app.engine && app.engine.state === 'setup' && app.tab === 'resus' && MU.ui.renderChecks) MU.ui.renderChecks();
+  }
+
+  function mount() {
+    const app = A();
+    const sttOk = mic.sttSupported;
+    $('micBody').innerHTML = '<div class="row"><button class="btn primary" id="bListen">' + U().esc(t('mic_listen')) + '</button>'
+      + '<label class="field grow" style="gap:2px"><span class="tiny muted">' + U().esc(t('stt_lang')) + '</span><select id="sttLang"><option value="en-US">English (en-US)</option><option value="ar-SA">العربية (ar-SA)</option></select></label></div>'
+      + '<div class="mic-level" id="micLevel" aria-label="' + U().esc(t('level')) + '"></div>'
+      + '<p class="tiny muted">' + U().esc(sttOk ? t('mic_note_ws') : t('mic_note_none')) + '</p><p class="tiny" id="micDetail"></p>';
+    const ml = $('micLevel'); bars = [];
+    for (let i = 0; i < 40; i++) { const b = document.createElement('i'); ml.appendChild(b); bars.push(b); }
+    $('sttLang').value = app.mic.lang = (app.mic.lang && app.mic.lang.slice(0, 2) === app.lang ? app.mic.lang : (app.lang === 'ar' ? 'ar-SA' : 'en-US'));
+    $('sttLang').addEventListener('change', (e) => { app.mic.lang = e.target.value; mic.setLang(e.target.value); });
+    $('bListen').addEventListener('click', async () => {
+      if (mic.listening) { mic.stopListening(); refresh(); return; }
+      if (mic.sttSupported && !app.sttConsent) return sttConsent(async () => { await mic.startListening($('sttLang').value); refresh(); });
+      await mic.startListening($('sttLang').value);
+      refresh();
+    });
+
+    $('camBody').innerHTML = '<div class="cam" id="camBox"><span id="camPh">' + U().esc(t('cam_off_note')) + '</span><video id="camVideo" muted playsinline></video><div class="zone' + (cam.zone === 'active' ? ' active' : '') + '"' + (app.cam.zone ? '' : ' hidden') + '></div>'
+      + '<span class="zl" id="zoneLabel"' + (app.cam.zone ? '' : ' hidden') + '>' + U().esc(t('cam_zone') + ': ' + t(cam.zone === 'active' ? 'zone_active' : 'zone_quiet')) + '</span><span class="rec" id="camRec" hidden>● ' + U().esc(t('st_live')) + '</span></div>'
+      + '<div class="row" style="margin-top:10px"><button class="btn" id="bCam">' + U().esc(t('cam_start')) + '</button></div>'
+      + '<p class="tiny" style="margin-top:10px;color:var(--muted)"><b>' + U().esc(app.lang === 'ar' ? 'النطاق:' : 'Scope:') + '</b> ' + U().esc(t('cam_what')) + '</p>'
+      + '<label class="check small" style="margin-top:10px;font-weight:600"><input type="checkbox" id="zoneOn"' + (app.cam.zone ? ' checked' : '') + '><span>' + U().esc(t('cam_zone')) + '<br><span class="tiny muted" style="font-weight:400">' + U().esc(t('cam_zone_d')) + '</span></span></label>'
+      + '<label class="check small" style="margin-top:8px;font-weight:600"><input type="checkbox" id="zoneLog"' + (app.cam.log ? ' checked' : '') + (app.cam.zone ? '' : ' disabled') + '><span>' + U().esc(t('cam_log')) + '</span></label>'
+      + '<p class="tiny" id="camDetail"></p>';
+    cam.attach($('camVideo'));
+    $('bCam').addEventListener('click', async () => { if (cam.stream) cam.stop(); else await cam.start($('camVideo')); refresh(); });
+    $('zoneOn').addEventListener('change', (e) => {
+      app.cam.zone = e.target.checked; cam.setZone(app.cam.zone);
+      document.querySelector('.cam .zone').hidden = !app.cam.zone; $('zoneLabel').hidden = !app.cam.zone; $('zoneLog').disabled = !app.cam.zone;
+      if (!app.cam.zone) { app.cam.log = false; $('zoneLog').checked = false; }
+    });
+    $('zoneLog').addEventListener('change', (e) => { app.cam.log = e.target.checked; });
+    refresh();
+  }
+
+  /* One-time (per page load) confirmation that speech audio may be processed outside this device. */
+  function sttConsent(onOk) {
+    const esc = U().esc;
+    U().modal('<h2>' + esc(t('stt_consent_title')) + '</h2><p>' + esc(t('stt_consent_body')) + '</p><p class="tiny muted">' + esc(t('stt_consent_note')) + '</p>'
+      + '<div class="acts"><button class="btn" data-x>' + esc(t('stt_consent_cancel')) + '</button><button class="btn primary" data-ok>' + esc(t('stt_consent_ok')) + '</button></div>', (m, close) => {
+      m.querySelector('[data-x]').onclick = close;
+      m.querySelector('[data-ok]').onclick = () => { A().sttConsent = true; close(); onOk(); };
+    });
+  }
+  /* Device tests: open, measure, release. Results stay visible in the setup panel. */
+  async function testMic() {
+    const app = A(); app.check = app.check || {};
+    app.check.mic = { ok: false };
+    const peak = await mic.test(3000);
+    if (peak != null) app.check.mic = { ok: true, peak: Math.round(peak * 100) };
+    else app.check.mic = { ok: false, detail: lastDetail.mic };
+    refresh();
+  }
+  async function testCam() {
+    const app = A(); app.check = app.check || {};
+    app.check.cam = { ok: false };
+    const ok = await cam.start(null);
+    if (!ok) { app.check.cam = { ok: false, detail: lastDetail.cam }; refresh(); return; }
+    setTimeout(() => {
+      if (!(app.engine && app.engine.state === 'active')) cam.stop();
+      app.check.cam = { ok: true }; refresh();
+    }, 1500);
+  }
+  /* voice-first: start listening in the interface language (called from Start session / the Listen button) */
+  async function listen(lang) {
+    const app = A(); app.mic.lang = lang || (app.lang === 'ar' ? 'ar-SA' : 'en-US');
+    if ($('sttLang')) $('sttLang').value = app.mic.lang;
+    await mic.startListening(app.mic.lang); refresh();
+  }
+  function stopListening() { if (mic && mic.listening) mic.stopListening(); }
+  /* Session end: release every capture device, microphone and camera. */
+  function stopAll() { stopListening(); if (cam && cam.stream) cam.stop(); refresh(); }
+
+  MU.inputs = { init, mount, listen, testMic, testCam, stopListening, stopAll, get mic() { return mic; }, get cam() { return cam; } };
+})();
