@@ -239,6 +239,7 @@
       + (A.sessionType === 'operation' ? opPrepHTML() : '')
       + '<div class="prep-block"><h3>🎙 ' + esc(T2('Listening', 'الاستماع')) + '</h3>'
       + (sttOk ? '<label class="check"><input type="checkbox" id="fAutoListen"' + (A.autoListen ? ' checked' : '') + '><span>' + esc(T2('Start listening as soon as the session starts', 'بدء الاستماع تلقائياً مع بدء الجلسة')) + '</span></label>'
+        + '<div class="row" style="align-items:center;gap:10px"><button class="btn sm" id="bDiagP" type="button">' + esc(T2('Check microphone', 'فحص الميكروفون')) + '</button><span class="tiny muted">' + esc(T2('Asks for permission once, then closes the test.', 'يطلب الإذن مرة واحدة ثم يُغلق الفحص.')) + '</span></div><div id="diagBoxP"></div>'
         + '<details class="fold-sm"><summary>' + esc(T2('Speech language and privacy', 'لغة الكلام والخصوصية')) + '</summary><p class="small muted">' + esc(T2('Speech language follows the interface: English (en-US). Switch to ع for Arabic (ar-SA). ', 'لغة الكلام تتبع لغة الواجهة: العربية (ar-SA). للإنجليزية: زر EN. ') + t('stt_consent_body')) + '</p></details>'
         : '<p class="small warn">' + esc(T2('This browser has no speech recognition. Use Chrome or Edge on a laptop (or Safari on iPad with Siri enabled), or type statements during the session.', 'هذا المتصفح لا يدعم التعرف على الكلام. يعمل الاستماع في Chrome أو Edge على اللابتوب (أو Safari على الآيباد مع تفعيل Siri)، والإدخال الكتابي متاح أثناء الجلسة.')) + '</p>')
       + '</div>'
@@ -270,6 +271,7 @@
       renderSetup();
     });
     if ($('fAutoListen')) $('fAutoListen').addEventListener('change', (e) => { A.autoListen = e.target.checked; });
+    if ($('bDiagP')) $('bDiagP').addEventListener('click', () => MU.inputs.diagnose($('diagBoxP')));
     if ($('fUsePt')) $('fUsePt').addEventListener('change', (e) => { A.usePatient = e.target.checked; newEngine(); if (ack) A.engine.acknowledgePrivacy(); renderSetup(); });
     $('bStart').addEventListener('click', () => startSession(false));
     $('bStartDemo').addEventListener('click', () => {
@@ -484,12 +486,17 @@
     let cls = 'off', txt = T2('Microphone off', 'الميكروفون مغلق'), sub = T2('Press Listen, or type below', 'الاستماع متوقف · الإدخال الكتابي متاح بالأسفل');
     if (!sup) { cls = 'bad'; txt = T2('No speech recognition here', 'لا يوجد تعرف على الكلام هنا'); sub = T2('Use Chrome/Edge, or type below', 'يتطلب Chrome أو Edge · الإدخال الكتابي متاح بالأسفل'); }
     else if (m.stt === 'listening' || m.stt === 'transcribing') { cls = 'on'; txt = m.stt === 'transcribing' ? T2('Hearing speech…', 'يسمع كلاماً…') : T2('Listening', 'يستمع'); sub = (m.lang || (A.lang === 'ar' ? 'ar-SA' : 'en-US')) + ' · ' + T2('speak naturally', 'الكلام بشكل طبيعي'); }
+    else if (m.stt === 'requesting') { cls = 'warn'; txt = T2('Requesting permission…', 'بانتظار الإذن…'); sub = T2('Allow the microphone if the browser asks', 'يُرجى السماح بالميكروفون إذا طلب المتصفح'); }
+    else if (m.stt === 'denied') { cls = 'bad'; txt = T2('Permission denied', 'الإذن مرفوض'); sub = T2('Chrome: site settings → Microphone → Allow', 'Chrome: إعدادات الموقع ← الميكروفون ← السماح'); }
+    else if (m.stt === 'nodevice') { cls = 'bad'; txt = T2('Microphone unavailable', 'الميكروفون غير متاح'); sub = T2('No working input, or in use by another app', 'لا يوجد إدخال يعمل، أو يستخدمه تطبيق آخر'); }
+    else if (m.stt === 'service' || m.stt === 'unavailable') { cls = 'bad'; txt = T2('Speech recognition not available', 'التعرف على الكلام غير متاح'); sub = T2('Use Chrome or Edge on the https site · typing works', 'يُفضَّل Chrome أو Edge عبر https · الكتابة متاحة'); }
     else if (m.stt === 'reconnecting') { cls = 'warn'; txt = T2('Reconnecting to speech service…', 'إعادة الاتصال بخدمة الكلام…'); sub = T2('Keep working; type if needed', 'العمل مستمر · الإدخال الكتابي متاح'); }
-    else if (m.stt === 'error' || m.stt === 'denied' || m.state === 'denied' || m.state === 'error') { cls = 'bad'; txt = m.stt === 'denied' || m.state === 'denied' ? T2('Microphone blocked', 'الميكروفون محجوب') : T2('Speech service unavailable', 'خدمة الكلام غير متاحة'); sub = T2('Type below · details under Microphone', 'الإدخال الكتابي متاح · التفاصيل في قسم الميكروفون'); }
+    else if (m.stt === 'error') { cls = 'bad'; txt = T2('Recognition error', 'خطأ في التعرف على الكلام'); sub = (m.sttDetail || '').slice(0, 90); }
+    else if (sup) { txt = T2('Ready', 'جاهز'); sub = T2('Press Listen to start', 'اضغط «بدء الاستماع» للبدء'); }
     else if (m.state === 'requesting') { cls = 'warn'; txt = T2('Waiting for microphone permission…', 'بانتظار إذن الميكروفون…'); sub = ''; }
     if (A.player && A.player.running) { sub = T2('Scripted demo is speaking for the team', 'العرض التجريبي يتكلم نيابة عن الفريق') + (listening ? '' : ''); }
     const html = '<span class="ls-dot ' + cls + '" aria-hidden="true"></span><div><b>' + esc(txt) + '</b><span>' + esc(sub) + '</span></div>'
-      + (sup ? '<button class="btn sm ' + (listening ? '' : 'primary') + '" id="lsBtn">' + esc(listening ? T2('Pause', 'إيقاف مؤقت') : T2('Listen', 'بدء الاستماع')) + '</button>' : '');
+      + (sup ? '<button class="btn sm ' + (listening ? '' : 'primary') + '" id="lsBtn">' + esc(listening ? T2('Pause', 'إيقاف مؤقت') : ['denied', 'nodevice', 'service', 'error'].includes(m.stt) ? T2('Try again', 'إعادة المحاولة') : T2('Listen', 'بدء الاستماع')) + '</button>' : '');
     if (A.drawn.strip !== html) { el.innerHTML = html; A.drawn.strip = html; if ($('lsBtn')) $('lsBtn').onclick = () => { if (listening) MU.inputs.stopListening(); else { A.sttConsent = true; MU.inputs.listen(); } A.drawn.strip = ''; }; }
     const sec = A.engine.secOf(A.clock.now()); const tm = $('lsTime'); if (tm) tm.textContent = CK.mmss(sec);
     const n = queueItems().length, nd = $('lsNeed');

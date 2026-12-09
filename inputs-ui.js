@@ -11,7 +11,7 @@
   function init() {
     mic = MU.mic.createMic({
       onCapture: (s, d) => { A().mic.state = s; lastDetail.mic = d || ''; lastDetail.micBad = s === 'error' || s === 'denied' || s === 'unavailable'; refresh(); if (d && (s === 'error' || s === 'denied' || s === 'unavailable')) U().toast(t('mic') + ': ' + d); },
-      onStt: (s, d) => { A().mic.stt = s; lastDetail.stt = d || ''; lastDetail.sttBad = s === 'error' || s === 'denied'; refresh(); if (d && (s === 'error' || s === 'denied')) U().toast(t('stt') + ': ' + d); },
+      onStt: (s, d) => { const bad = ['error', 'denied', 'nodevice', 'service', 'unavailable'].includes(s); A().mic.stt = s; A().mic.sttDetail = d || ''; lastDetail.stt = d || ''; lastDetail.sttBad = bad; refresh(); },
       onLevel: (v) => drawLevel(v),
       onPartial: (txt) => { const p = $('partial'); if (p) { p.textContent = txt ? '… ' + txt : ''; p.setAttribute('dir', 'auto'); } },
       onFinal: (txt, conf, channel) => {
@@ -65,7 +65,9 @@
     $('micBody').innerHTML = '<div class="row"><button class="btn primary" id="bListen">' + U().esc(t('mic_listen')) + '</button>'
       + '<label class="field grow" style="gap:2px"><span class="tiny muted">' + U().esc(t('stt_lang')) + '</span><select id="sttLang"><option value="en-US">English (en-US)</option><option value="ar-SA">العربية (ar-SA)</option></select></label></div>'
       + '<div class="mic-level" id="micLevel" aria-label="' + U().esc(t('level')) + '"></div>'
-      + '<p class="tiny muted">' + U().esc(sttOk ? t('mic_note_ws') : t('mic_note_none')) + '</p><p class="tiny" id="micDetail"></p>';
+      + '<p class="tiny muted">' + U().esc(sttOk ? t('mic_note_ws') : t('mic_note_none')) + '</p><p class="tiny" id="micDetail"></p>'
+      + '<button class="btn sm" id="bDiag">' + U().esc(app.lang === 'ar' ? 'فحص الميكروفون' : 'Check microphone') + '</button><div id="diagBox"></div>';
+    $('bDiag').onclick = () => diagnose($('diagBox'));
     const ml = $('micLevel'); bars = [];
     for (let i = 0; i < 40; i++) { const b = document.createElement('i'); ml.appendChild(b); bars.push(b); }
     $('sttLang').value = app.mic.lang = (app.mic.lang && app.mic.lang.slice(0, 2) === app.lang ? app.mic.lang : (app.lang === 'ar' ? 'ar-SA' : 'en-US'));
@@ -133,5 +135,23 @@
   /* Session end: release every capture device, microphone and camera. */
   function stopAll() { stopListening(); if (cam && cam.stream) cam.stop(); refresh(); }
 
-  MU.inputs = { init, mount, listen, testMic, testCam, stopListening, stopAll, get mic() { return mic; }, get cam() { return cam; } };
+  /* Explicit diagnostic (button click only). Stops listening, opens a short test stream, stops it. */
+  async function diagnose(box) {
+    const ar = A().lang === 'ar', T = (en, a) => (ar ? a : en), esc = U().esc;
+    if (box) box.innerHTML = '<p class="small muted">' + esc(T('Testing… allow the microphone if the browser asks.', 'جارٍ الفحص… يُرجى السماح بالميكروفون إذا طلب المتصفح.')) + '</p>';
+    const r = await mic.diagnose(); refresh();
+    const row = (ok, txt) => '<li class="' + (ok === true ? 'ok' : ok === false ? 'bad' : 'warn') + '">' + (ok === true ? '✓ ' : ok === false ? '✕ ' : '! ') + esc(txt) + '</li>';
+    const fileWarn = r.protocol === 'file:';
+    const html = '<ul class="diag">'
+      + row(r.secure && !fileWarn ? true : fileWarn ? null : false, r.secure && !fileWarn ? T('Secure page (' + r.protocol.replace(':', '') + ')', 'صفحة آمنة (' + r.protocol.replace(':', '') + ')') : fileWarn ? T('Opened as a local file. Chrome may block speech recognition here: use the https site.', 'الصفحة مفتوحة كملف محلي، وقد يمنع Chrome التعرف على الكلام. يُفضَّل فتح الموقع عبر https.') : T('Page is not secure (https needed)', 'الصفحة غير آمنة (يلزم https)'))
+      + row(r.speechApi, r.speechApi ? T('Speech recognition supported by this browser', 'المتصفح يدعم التعرف على الكلام') : T('No speech recognition in this browser. Use Chrome or Edge.', 'المتصفح لا يدعم التعرف على الكلام. يُفضَّل Chrome أو Edge.'))
+      + row(r.granted, r.granted ? T('Microphone permission granted', 'تم منح إذن الميكروفون') : (r.error && /NotAllowed|Security/.test(r.error) ? T('Permission denied. Chrome: icon left of the address bar → Site settings → Microphone → Allow, then test again.', 'الإذن مرفوض. في Chrome: الأيقونة يسار شريط العنوان ← إعدادات الموقع ← الميكروفون ← السماح، ثم إعادة الفحص.') : T('Microphone could not be opened: ', 'تعذّر فتح الميكروفون: ') + (r.error || '')))
+      + (r.devices != null ? row(r.devices > 0, r.devices > 0 ? T(r.devices + ' audio input device(s) found', 'عدد أجهزة الإدخال الصوتي: ' + r.devices) + (r.deviceLabel ? ' · ' + r.deviceLabel : '') : T('No audio input device found', 'لا يوجد جهاز إدخال صوتي')) : '')
+      + (r.peak != null ? row(r.peak > 0.04 ? true : null, r.peak > 0.04 ? T('Sound detected', 'تم التقاط صوت') : T('No sound detected in 2 s. Check mute or the input device.', 'لم يُلتقط صوت خلال ثانيتين. يُرجى التحقق من كتم الصوت أو جهاز الإدخال.')) : '')
+      + (r.lastSpeechError ? row(false, T('Last speech-recognition error: ', 'آخر خطأ في التعرف على الكلام: ') + r.lastSpeechError) : '')
+      + '</ul><p class="tiny muted">' + esc(T('A working microphone does not guarantee speech recognition: Chrome sends audio to its online speech service. Test stream closed.', 'نجاح الميكروفون لا يضمن عمل التعرف على الكلام، فـ Chrome يرسل الصوت لخدمته عبر الإنترنت. تم إغلاق بث الفحص.')) + '</p>';
+    if (box) box.innerHTML = html;
+    return r;
+  }
+  MU.inputs = { init, mount, listen, diagnose, testMic, testCam, stopListening, stopAll, get mic() { return mic; }, get cam() { return cam; } };
 })();

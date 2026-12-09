@@ -823,3 +823,5 @@ body.no-health #health { display: none !important; }
 .fi .fe { padding-inline-start: 0; }
 .fi { display: flex; flex-direction: column-reverse; }
 .heard-panel .heard { min-height: 120px; }
+.diag { list-style: none; padding: 0; margin: 8px 0 4px; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; }
+.diag li.ok { color: #9BE7C6; } .diag li.bad { color: #FFB3BC; } .diag li.warn { color: #F5CF84; }
