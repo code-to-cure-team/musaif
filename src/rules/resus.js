@@ -31,11 +31,14 @@
     const store = storeMod.createStore({ now: () => clock.now(), operator: opts.operator || 'Operator' });
     // Patient context (simulated profile). null = no profile: nothing is assumed.
     let patient = opts.patient || null;
+    // mode 'resus' (default): the whole session is a resuscitation. mode 'operation': a surgical session in which the
+    // resuscitation rules and template apply only while the team has switched on emergency mode.
+    const mode = opts.mode === 'operation' ? 'operation' : 'resus';
     function setPatient(p) { if (S && S.state !== 'setup') throw new Error('The patient context is set before the session starts.'); patient = p || null; }
 
     let S = fresh();
     function fresh() {
-      return { state: 'setup', startedAt: null, endedAt: null, approvedAt: null, approvedBy: null, reviewNote: null, alerts: [], fired: {}, aseq: 0, privacyAck: false };
+      return { state: 'setup', startedAt: null, endedAt: null, approvedAt: null, approvedBy: null, reviewNote: null, alerts: [], fired: {}, aseq: 0, privacyAck: false, episodes: [] };
     }
     const live = (e) => e.status !== 'rejected';
     const verified = (e) => store.isVerified(e);
@@ -76,6 +79,26 @@
       S.state = 'ended'; S.endedAt = clock.now();
       store.add({ kind: 'session_end', source: 'manual', channel: 'button' });
     }
+    /* ---------------- emergency mode (operation sessions) ---------------- */
+    const activeEp = () => { const e = S.episodes[S.episodes.length - 1]; return e && e.endedAt == null ? e : null; };
+    function startEmergency(o) {
+      o = o || {};
+      if (S.state !== 'active') throw new Error('No active session.');
+      if (activeEp()) return activeEp();
+      const ev = store.add({ kind: 'emergency_start', source: 'manual', channel: o.channel || 'button', data: { trigger: o.trigger || 'manual', triggerText: o.triggerText || null } });
+      const ep = { startedAt: ev.t, endedAt: null, trigger: o.trigger || 'manual', startId: ev.id };
+      S.episodes.push(ep);
+      return ep;
+    }
+    function endEmergency(note) {
+      const ep = activeEp(); if (!ep) return null;
+      const ev = store.add({ kind: 'emergency_end', source: 'manual', channel: 'button', data: { note: note || null } });
+      ep.endedAt = ev.t; ep.endId = ev.id;
+      return ep;
+    }
+    // rules and template run for the whole session in RESUS mode, and only inside emergency mode in an operation
+    const rulesOn = () => mode === 'resus' || !!activeEp();
+    const rulesFrom = () => (mode === 'resus' ? S.startedAt : (activeEp() ? activeEp().startedAt : S.startedAt));
     function unresolved() { return store.list((e) => e.status === 'pending'); }
     function approve(note) {
       if (S.state !== 'ended') throw new Error('End the session before approving the Code Sheet.');
@@ -229,7 +252,8 @@
       if (pend.length && (now - pend[0].recordedAt) / 1000 >= R['R-PENDING-AGE'].thresholdSec)
         push(raise('pa@' + pend[0].id, 'R-PENDING-AGE', 'reminder', M(pend.length + ' event(s) waiting for confirmation. Anything left unconfirmed stays out of the confirmed record.', pend.length + ' حدث بانتظار التأكيد. ما لم يُؤكَّد لن يدخل السجل المؤكد.'), [pend[0]]));
       // access documentation
-      if (secOf(now) >= R['R-ACCESS'].thresholdSec && !all.some((e) => e.kind === 'access'))
+      const accEl = (now - rulesFrom()) / 1000;
+      if (rulesOn() && accEl >= R['R-ACCESS'].thresholdSec && !all.some((e) => e.kind === 'access' && e.t >= rulesFrom()))
         push(raise('acc', 'R-ACCESS', 'reminder', M('No IV/IO access recorded after ' + mmss(secOf(now)) + ' (placeholder ' + mmss(R['R-ACCESS'].thresholdSec) + ').', 'لم يُسجَّل مدخل وريدي/عظمي بعد ' + mmss(secOf(now)) + ' (قيمة مؤقتة ' + mmss(R['R-ACCESS'].thresholdSec) + ').'), []));
       return out;
     }
@@ -273,14 +297,20 @@
     /* ---------------- GUIDE & REMIND: protocol template + checkpoints ---------------- */
     function allergyAcked() { const al = S.alerts.filter((a) => a.ruleId === 'R-ALLERGY'); return al.length > 0 && al.every((a) => a.ack); }
     function protocol() {
-      const arrestKnown = store.list(live).some((e) => e.kind === 'code_called' || e.kind === 'cpr');
-      const sel = protocolMod.select(patient, arrestKnown);
-      const list = S.state === 'setup' ? [] : protocolMod.checkpoints({ now: clock.now(), startedAt: S.startedAt, events: store.list(live), verified, R, patient, template: sel.template });
-      return { template: sel.template, reason: sel.reason, checkpoints: list, next: S.state === 'active' ? protocolMod.next(list, { skip: allergyAcked() ? ['CP-ALLERGY'] : [] }) : null };
+      if (mode === 'operation' && !S.episodes.length) return { template: null, reason: M('Operation session: the emergency template opens only when the team switches on emergency mode.', 'جلسة عملية: قالب الطوارئ يُفتح فقط عندما يفعّل الفريق وضع الطوارئ.'), checkpoints: [], next: null };
+      const ep = S.episodes[S.episodes.length - 1];
+      const arrestKnown = mode === 'operation' || store.list(live).some((e) => e.kind === 'code_called' || e.kind === 'cpr');
+      const pt = mode === 'operation' && patient ? Object.assign({}, patient, { encounter: 'arrest' }) : patient;
+      const sel = protocolMod.select(pt, arrestKnown);
+      const from = mode === 'operation' ? ep.startedAt : S.startedAt;
+      const evs = store.list(live).filter((e) => e.t >= from && (mode === 'resus' || ep.endedAt == null || e.t <= ep.endedAt));
+      const list = S.state === 'setup' ? [] : protocolMod.checkpoints({ now: clock.now(), startedAt: from, events: evs, verified, R, patient: pt, template: sel.template });
+      return { template: sel.template, reason: sel.reason, checkpoints: list, next: S.state === 'active' && (mode === 'resus' || (S.episodes.length && S.episodes[S.episodes.length - 1].endedAt == null)) ? protocolMod.next(list, { skip: allergyAcked() ? ['CP-ALLERGY'] : [] }) : null };
     }
 
     return {
-      store, clock, ruleset, scenario, protocol, setPatient,
+      store, clock, ruleset, scenario, protocol, setPatient, mode, startEmergency, endEmergency,
+      get emergency() { return activeEp(); }, get episodes() { return S.episodes.slice(); },
       get patient() { return patient; },
       acknowledgePrivacy, start, end, approve, reset, unresolved,
       ingest, addManual, addVision, tick, status, ack,

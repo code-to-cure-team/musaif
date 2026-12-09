@@ -19,7 +19,7 @@ function report(name, rows) {
 report('Recognition – core phrases', evaluate(nlu.parse, cases.core).rows);
 report('Recognition – safety cases', evaluate(nlu.parse, cases.safety).rows);
 report('Clock', require('./test-clock.js').run());
-const optional = ['./test-engine.js', './test-guidance.js', './test-report.js', './test-or.js', './test-safety-content.js', './test-model.js', './test-traycount.js'];
+const optional = ['./test-engine.js', './test-guidance.js', './test-report.js', './test-or.js', './test-safety-content.js', './test-model.js', './test-traycount.js', './test-vision.js', './test-session.js'];
 optional.forEach((p) => { try { const m = require(p); report(m.title, m.run()); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; } });
 
 const fail = suites.some((s) => s.ok !== s.total);

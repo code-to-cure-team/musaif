@@ -1,6 +1,6 @@
 /*
  * Musa’if / recognition/nlu.js
- * Constrained bilingual (English + Gulf/MSA Arabic) command recognition.
+ * Constrained bilingual (English + Arabic) command recognition.
  *
  * Derived from the HALO prototype parser, with the safety changes from the audit:
  *   - a medication MENTION is never treated as an administration;
@@ -79,7 +79,18 @@
     if (tok in AR_NUM) return { v: AR_NUM[tok], kind: 'ar' };
     return null;
   }
+  // Arabic 11–19 are two words ("احدى عشر" = 11). Join them first so "عشر" is not read as a separate 10.
+  const AR_TEEN = { 'احد': 1, 'احدي': 1, 'اثنا': 2, 'اثني': 2, 'اثنين': 2, 'ثلاث': 3, 'ثلاثه': 3, 'اربع': 4, 'اربعه': 4, 'خمس': 5, 'خمسه': 5, 'ست': 6, 'سته': 6, 'سبع': 7, 'سبعه': 7, 'ثمان': 8, 'ثماني': 8, 'ثمانيه': 8, 'تسع': 9, 'تسعه': 9 };
+  const AR_TEEN_N = {}; Object.keys(AR_TEEN).forEach((k) => { AR_TEEN_N[norm(k)] = AR_TEEN[k]; });
+  const TEN_N = [norm('عشر'), norm('عشره'), norm('عشرة')];
   function wordsToDigits(s) {
+    {
+      const tk = s.split(' '), o = [];
+      for (let k = 0; k < tk.length; k++) {
+        if (AR_TEEN_N[tk[k]] != null && k + 1 < tk.length && TEN_N.includes(tk[k + 1])) { o.push(String(10 + AR_TEEN_N[tk[k]])); k++; } else o.push(tk[k]);
+      }
+      s = o.join(' ');
+    }
     const toks = s.split(' ');
     const out = [];
     let i = 0;
@@ -550,7 +561,7 @@
       else if (fin) action = 'final';
       if (action) events.push({ type: 'orcount', action, item, n, confidence: 0.85 });
     }
-    if (test(text, ['time out', 'timeout'], ['وقت مستقطع', 'تايم اوت', 'التايم اوت'])) events.push({ type: 'orstep', step: 'timeout', confidence: 0.85 });
+    if (test(text, ['time out', 'timeout'], ['وقت مستقطع', 'الوقت المستقطع', 'تايم اوت', 'التايم اوت'])) events.push({ type: 'orstep', step: 'timeout', confidence: 0.85 });
     if (test(text, ['sign in', 'signin'], ['ساين ان', 'تسجيل الدخول'])) events.push({ type: 'orstep', step: 'signin', confidence: 0.85 });
     if (test(text, ['sign out', 'signout'], ['ساين اوت', 'تسجيل الخروج'])) events.push({ type: 'orstep', step: 'signout', confidence: 0.85 });
     return { lang, norm: text, events, flags: {}, confidence: events.length ? 0.85 : 0 };

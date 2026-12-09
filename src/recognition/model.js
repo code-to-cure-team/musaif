@@ -1,7 +1,7 @@
 /*
  * Musa’if / recognition/model.js
  * A small trained AI model: a multinomial Naive Bayes intent classifier for clinical-room utterances
- * (English and Gulf Arabic). Pure JavaScript, no libraries.
+ * (English and Arabic). Pure JavaScript, no libraries.
  *
  *   - Trained offline by tools/train-nlu.js on SYNTHETIC sentences (data/nlu-dataset.js); the learned counts ship
  *     in data/nlu-model.js. Training is deterministic: the test suite retrains and checks the shipped file matches.

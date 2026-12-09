@@ -22,6 +22,8 @@
       { name: { en: 'Content safety (no clinical values)', ar: 'سلامة المحتوى (بدون قيم سريرية)' }, rows: MU.testSafetyContent.run() },
       { name: { en: 'AI model – classifier and safety layer', ar: 'نموذج الذكاء الاصطناعي – المصنّف وطبقة السلامة' }, rows: MU.testModel.run() },
       { name: { en: 'Camera sponge count (experimental)', ar: 'عدّ الشاش بالكاميرا (تجريبي)' }, rows: MU.testTraycount.run() },
+      { name: { en: 'Monitor, exception mode, plan & reports', ar: 'المونيتر ووضع الاستثناء والخطة والتقارير' }, rows: MU.testVision.run() },
+      { name: { en: 'Unified operation session', ar: 'جلسة العملية الموحّدة' }, rows: MU.testSession.run() },
     ];
     return suites;
   }
@@ -31,7 +33,7 @@
     const mx = Math.max.apply(null, e.confusion.map((r) => Math.max.apply(null, r)));
     return '<section class="panel" style="margin-top:14px"><header><h2>' + esc(t('ai_cm')) + '</h2></header><div class="body">'
       + '<div class="tests" style="margin-bottom:12px"><div class="panel tcard"><div class="small muted">' + esc(t('ai_acc')) + '</div><div class="n num">' + (e.accuracy * 100).toFixed(1) + '%</div><div class="small">' + e.correct + ' / ' + e.n + ' · ' + esc(t('ai_acc_sub')) + '</div></div>'
-      + '<div class="panel tcard"><div class="small muted">' + esc(ar ? 'بيانات التدريب' : 'Training phrases') + '</div><div class="n num">' + e.trainSize + '</div><div class="small">' + esc(ar ? 'اصطناعية · إنجليزي وعربي خليجي' : 'synthetic · English and Gulf Arabic') + '</div></div>'
+      + '<div class="panel tcard"><div class="small muted">' + esc(ar ? 'بيانات التدريب' : 'Training phrases') + '</div><div class="n num">' + e.trainSize + '</div><div class="small">' + esc(ar ? 'اصطناعية · إنجليزي وعربي' : 'synthetic · English and Arabic') + '</div></div>'
       + '<div class="panel tcard"><div class="small muted">' + esc(ar ? 'النموذج' : 'Model') + '</div><div class="n num" style="font-size:18px">Naive Bayes</div><div class="small">' + W.classes.length + (ar ? ' نية · ' : ' intents · ') + W.vocabSize + (ar ? ' خاصية' : ' features') + '</div></div></div>'
       + '<p class="small muted" style="max-width:90ch">' + esc(t('ai_cm_note')) + '</p><div class="tblwrap"><table class="cm"><thead><tr><th></th>' + e.classes.map((c, i) => '<th title="' + esc(lab(c)) + '">' + (i + 1) + '</th>').join('') + '</tr></thead><tbody>'
       + e.confusion.map((row, i) => '<tr><th dir="auto">' + (i + 1) + '. ' + esc(lab(e.classes[i])) + '</th>' + row.map((v, j) => '<td class="num' + (i === j ? ' diag' : (v ? ' off' : '')) + '" style="--a:' + (v / mx).toFixed(2) + '">' + (v || '') + '</td>').join('') + '</tr>').join('')
@@ -151,5 +153,10 @@
   }
 
   MU.testsView = { render: renderTests, runAll };
-  MU.aboutView = { render: () => { renderAbout(); bindUnder(); } };
+  MU.aboutView = { render: () => {
+    renderAbout(); bindUnder();
+    const ar = MU.app.lang === 'ar', box = document.getElementById('aboutBody');
+    const b = document.createElement('p'); b.innerHTML = '<button class="btn" id="goTests">' + (ar ? 'عرض الاختبارات الآلية' : 'View automated tests') + '</button>';
+    box.firstChild.appendChild(b); document.getElementById('goTests').onclick = () => MU.showTab('tests');
+  } };
 })();

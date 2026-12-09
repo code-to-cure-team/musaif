@@ -150,19 +150,15 @@
     return out.join('\n');
   }
 
+  function fileName(E, ext) { return (E.scenario.id + '-code-sheet-' + (E.session.approvedAt ? 'approved' : 'draft')).toLowerCase() + '.' + ext; }
+  /** download(E, 'json'|'txt'|'pdf', lang) -> Promise (see report/exporter.js) */
   function download(E, fmt, lang) {
-    const id = (E.scenario.id + '-code-sheet-' + (E.session.approvedAt ? 'approved' : 'draft')).toLowerCase();
+    const X = (typeof window !== 'undefined' && window.MUSAIF) ? window.MUSAIF.exporter : null;
+    if (!X) return Promise.reject(new Error('Export is only available in the browser.'));
+    if (fmt === 'pdf') return X.printReport(renderHTML(E, lang), { lang, title: fileName(E, 'pdf').replace(/\.pdf$/, '') });
     const data = fmt === 'json' ? JSON.stringify(build(E), null, 2) : toText(E, lang);
-    const name = id + (fmt === 'json' ? '.json' : '.txt');
-    try {
-      const blob = new Blob([data], { type: fmt === 'json' ? 'application/json' : 'text/plain;charset=utf-8' });
-      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
-      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-    } catch (e) {
-      const w = window.open('', '_blank'); if (w) { w.document.title = name; w.document.body.innerHTML = '<pre></pre>'; w.document.querySelector('pre').textContent = data; }
-    }
-    return name;
+    return X.saveFile(fileName(E, fmt), data, fmt === 'json' ? 'application/json' : 'text/plain;charset=utf-8');
   }
 
-  return { build, renderHTML, toText, download, WATERMARK };
+  return { build, renderHTML, toText, download, fileName, WATERMARK };
 });

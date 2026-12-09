@@ -34,7 +34,8 @@
   function createOR(opts) {
     opts = opts || {};
     const clock = opts.clock || clockMod.createClock({ mode: 'live' });
-    const store = storeMod.createStore({ now: () => clock.now(), operator: opts.operator || 'Circulating nurse' });
+    // opts.store: share the event store of a unified session (one timeline); otherwise the OR view keeps its own
+    const store = opts.store || storeMod.createStore({ now: () => clock.now(), operator: opts.operator || 'Circulating nurse' });
     const caseInfo = Object.assign({ id: 'SIM-OR-07', label: M('Lumbar fixation L4–L5 (fictional)', 'تثبيت قطني L4–L5 (خيالية)') }, opts.caseInfo || {});
     let t0 = null, escalation = null, lastGate = null;
     const live = (e) => e.status !== 'rejected';

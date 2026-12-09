@@ -51,8 +51,12 @@
     if (gap < (opt.minGap || 55)) return { count: 0, blobs: [], threshold: thr, ok: true, reason: 'empty' };   // nothing light on the tray (or contrast too low)
     if (frac > 0.6) return { count: 0, blobs: [], threshold: thr, ok: false, reason: 'background_light' };
     // binary mask, then one erosion + one dilation (opening) to drop speckles
+    // fixed tray area (fractions of the frame); everything outside it is ignored
+    const roi = opt.roi || { x: 0, y: 0, w: 1, h: 1 };
+    const rx0 = Math.max(border, Math.round(roi.x * w)), ry0 = Math.max(border, Math.round(roi.y * h));
+    const rx1 = Math.min(w - border, Math.round((roi.x + roi.w) * w)), ry1 = Math.min(h - border, Math.round((roi.y + roi.h) * h));
     let m = new Uint8Array(w * h);
-    for (let y = border; y < h - border; y++) for (let x = border; x < w - border; x++) m[y * w + x] = grey[y * w + x] > thr ? 1 : 0;
+    for (let y = ry0; y < ry1; y++) for (let x = rx0; x < rx1; x++) m[y * w + x] = grey[y * w + x] > thr ? 1 : 0;
     const morph = (src, keep) => {
       const out = new Uint8Array(w * h);
       for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
@@ -81,8 +85,22 @@
     if (!items.length) return { count: 0, blobs: [], threshold: thr, ok: true, reason: 'empty' };
     // typical item = median area; a much larger region is counted as several touching pieces
     const areas = items.map((b) => b.area).sort((a, b) => a - b), med = areas[areas.length >> 1];
-    let n = 0; items.forEach((b) => { b.n = items.length >= 2 && b.area > 1.7 * med ? Math.round(b.area / med) : 1; n += b.n; });
-    return { count: n, blobs: items, threshold: thr, ok: true, reason: items.some((b) => b.n > 1) ? 'merged' : 'ok' };
+    let n = 0, unsure = 0;
+    items.forEach((b) => {
+      b.n = items.length >= 2 && b.area > 1.7 * med ? Math.round(b.area / med) : 1; n += b.n;
+      // confidence per detection: a clear, typical-sized, fully visible piece is high; anything else needs a look
+      const ratio = items.length >= 2 ? b.area / med : 1, fill = b.area / (b.w * b.h);
+      const edge = b.x <= rx0 + 1 || b.y <= ry0 + 1 || b.x + b.w >= rx1 - 1 || b.y + b.h >= ry1 - 1;
+      let c = 0.95, why = null;
+      if (b.n > 1) { c = 0.45; why = 'overlap'; }
+      else if (edge) { c = 0.5; why = 'edge'; }
+      else if (ratio < 0.55) { c = 0.55; why = 'small'; }
+      else if (fill < 0.35) { c = 0.6; why = 'shape'; }
+      else if (ratio > 1.35) { c = 0.7; why = 'large'; }
+      b.conf = c; b.why = why; b.level = c >= 0.8 ? 'high' : 'low';
+      if (b.level === 'low') unsure += b.n;
+    });
+    return { count: n, sure: n - unsure, unsure, blobs: items, threshold: thr, ok: true, roi: { x: rx0, y: ry0, w: rx1 - rx0, h: ry1 - ry0 }, reason: items.some((b) => b.n > 1) ? 'merged' : unsure ? 'uncertain' : 'ok' };
   }
 
   /** Smooths a stream of counts: the most frequent value of the last few frames. */
@@ -95,7 +113,8 @@
   function createTrayCounter(cb) {
     cb = cb || {};
     const fire = (k, ...a) => { try { cb[k] && cb[k](...a); } catch (e) { /* ui errors never stop counting */ } };
-    let stream = null, video = null, timer = 0, smooth = smoother(7), last = null, state = 'off';
+    let stream = null, video = null, timer = 0, smooth = smoother(7), last = null, state = 'off', hist = [];
+    const ROI = { x: 0.1, y: 0.12, w: 0.8, h: 0.76 };   // the fixed tray area drawn on screen
     const W = 240;
     const can = typeof document !== 'undefined' ? document.createElement('canvas') : null;
     const supported = !!(typeof navigator !== 'undefined' && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
@@ -109,7 +128,7 @@
       }
       video = videoEl; video.srcObject = stream; video.muted = true; video.playsInline = true;
       const p = video.play(); if (p && p.catch) p.catch(() => {});
-      state = 'live'; fire('onState', state); smooth = smoother(7);
+      state = 'live'; fire('onState', state); smooth = smoother(7); hist = [];
       timer = setInterval(tick, 400);
       return true;
     }
@@ -119,8 +138,11 @@
       can.width = W; can.height = h;
       const g = can.getContext('2d', { willReadFrequently: true });
       try { g.drawImage(video, 0, 0, W, h); } catch (e) { return; }
-      const r = count(g.getImageData(0, 0, W, h).data, W, h);
-      r.stable = smooth(r.count); r.w = W; r.h = h; last = r;
+      const r = count(g.getImageData(0, 0, W, h).data, W, h, { roi: ROI });
+      r.stable = smooth(r.count); r.w = W; r.h = h;
+      hist.push(r.count); if (hist.length > 7) hist.shift();
+      r.steady = hist.length >= 5 && hist.every((v) => v === r.stable);   // same count over the last frames: nothing moving
+      last = r;
       fire('onCount', r);
     }
     function stop() {
@@ -129,7 +151,7 @@
       stream = null; if (video) video.srcObject = null; last = null;
       state = 'off'; fire('onState', state);
     }
-    return { start, stop, get state() { return state; }, get last() { return last; }, get supported() { return supported; } };
+    return { start, stop, ROI, get state() { return state; }, get last() { return last; }, get supported() { return supported; } };
   }
 
   return { count, otsu, smoother, createTrayCounter };

@@ -24,17 +24,17 @@
     drug_prep: M('Medication preparation (stated)', 'تحضير دواء (منطوق)'), defib_prep: M('Defibrillator preparation (stated)', 'تجهيز جهاز الصدمات (منطوق)'),
     drug_admin: M('Medication administration', 'إعطاء دواء'), access: M('IV / IO access recorded', 'تسجيل مدخل وريدي/عظمي'),
     airway: M('Advanced airway recorded', 'تسجيل مجرى هوائي متقدم'), rosc: M('ROSC stated', 'عودة النبض (منطوق)'),
-    code_end: M('Resuscitation ended (stated)', 'إنهاء الإنعاش (منطوق)'), note: M('Note', 'ملاحظة'), vision_obs: M('Pixel change in camera zone', 'تغيّر بكسلات في منطقة الكاميرا'),
+    code_end: M('Resuscitation ended (stated)', 'إنهاء الإنعاش (منطوق)'), note: M('Note', 'ملاحظة'), decision: M('Team decision (documented deviation)', 'قرار الفريق (انحراف موثّق)'), tray_estimate: M('Tray camera estimate flagged for manual recount', 'تقدير كاميرا الصينية – طلب إعادة عدّ يدوي'), emergency_start: M('Emergency mode started', 'بدء وضع الطوارئ'), emergency_end: M('Returned to the operation', 'العودة إلى العملية'), monitor_obs: M('Monitor change', 'تغيّر في المونيتر'), vision_obs: M('Pixel change in camera zone', 'تغيّر بكسلات في منطقة الكاميرا'),
     or_step: M('Checklist stage', 'مرحلة القائمة'), or_count: M('Count entry', 'إدخال عدّ'), or_tray: M('Tray check (simulated scan)', 'فحص الصينية (مسح محاكاة)'),
   };
   const STATUS = {
-    detected: M('DETECTED', 'مُلتقَط'), pending: M('PENDING CONFIRMATION', 'بانتظار التأكيد'), confirmed: M('CONFIRMED', 'مؤكَّد'),
+    detected: M('DETECTED', 'مُلتقَط'), pending: M('LOGGED · NOT VERIFIED', 'مسجّل · غير متحقق منه'), confirmed: M('CONFIRMED', 'مؤكَّد'),
     corrected: M('CORRECTED', 'مُصحَّح'), rejected: M('REJECTED', 'مرفوض'),
   };
-  const SOURCE = { voice: M('Voice', 'صوت'), manual: M('Manual', 'يدوي'), vision: M('Camera (pixel change)', 'كاميرا (تغيّر بكسلات)'), simulation: M('Simulation', 'محاكاة') };
+  const SOURCE = { voice: M('Voice', 'صوت'), manual: M('Manual', 'يدوي'), vision: M('Camera (pixel change)', 'كاميرا (تغيّر بكسلات)'), simulation: M('Simulation', 'محاكاة'), monitor: M('Monitor feed (simulated)', 'بث المونيتر (محاكى)') };
   const CHANNEL = {
     'speech-webspeech': M('browser speech-to-text', 'تحويل الكلام بالمتصفح'),
-    typed: M('typed text', 'نص مكتوب'), button: M('button', 'زر'), form: M('form', 'نموذج'), script: M('scripted scenario', 'سيناريو مكتوب'), camera: M('zone indicator', 'مؤشر المنطقة'),
+    typed: M('typed text', 'نص مكتوب'), button: M('button', 'زر'), form: M('form', 'نموذج'), script: M('scripted scenario', 'سيناريو مكتوب'), camera: M('zone indicator', 'مؤشر المنطقة'), exception: M('Clinical Exception Mode', 'وضع الاستثناء السريري'), corrected: M('corrected transcript', 'نص مصحَّح'), feed: M('device feed', 'بث الجهاز'),
   };
   const OUTCOME = { deceased: M('Time of death stated', 'إعلان وقت الوفاة (منطوق)'), terminated: M('Resuscitation stopped (stated)', 'إيقاف الإنعاش (منطوق)') };
   const OR_ITEM = { sponge: M('Sponges / gauze', 'شاش / إسفنج'), needle: M('Suture needles', 'إبر الخياطة'), blade: M('Blades', 'شفرات'), instrument: M('Instruments', 'أدوات') };
@@ -63,6 +63,11 @@
       case 'or_step': return k + ': ' + L(OR_STEP[d.step], lang);
       case 'vision_obs': return k + ': ' + (d.state === 'active' ? (lang === 'ar' ? 'بدأ' : 'started') : (lang === 'ar' ? 'توقف' : 'stopped'));
       case 'note': return k + ': ' + (d.text || '');
+      case 'decision': return k + ': ' + (d.text || '');
+      case 'tray_estimate': return k + ': ' + d.estimate + (lang === 'ar' ? ' (واضح ' + d.sure + '، غير مؤكد ' + d.unsure + ')' : ' (' + d.sure + ' clear, ' + d.unsure + ' uncertain)') + (d.team != null ? (lang === 'ar' ? ' · عدّ الفريق ' : ' · team count ') + d.team : '');
+      case 'emergency_start': return k + (d.triggerText ? ' · ' + L(d.triggerText, lang) : '');
+      case 'emergency_end': return k + (d.note ? ' · ' + d.note : '');
+      case 'monitor_obs': return k + ': ' + (d.summary ? L(d.summary, lang) : '');
       default: return k;
     }
   }

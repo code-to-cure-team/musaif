@@ -11,7 +11,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const SOURCES = ['voice', 'manual', 'vision', 'simulation'];
+  const SOURCES = ['voice', 'manual', 'vision', 'simulation', 'monitor'];
   const STATUSES = ['detected', 'pending', 'confirmed', 'corrected', 'rejected'];
   const VERIFIED = new Set(['confirmed', 'corrected']);
 
@@ -24,6 +24,10 @@
     access: { sig: true }, airway: { sig: true }, rosc: { sig: true }, code_end: { sig: true },
     note: { sig: false }, vision_obs: { sig: false, noConfirm: true },
     or_step: { sig: true }, or_count: { sig: true }, or_tray: { sig: false },
+    decision: { sig: true },
+    tray_estimate: { sig: false, noConfirm: true },   // camera ESTIMATE flagged for a manual recount; never a count
+    emergency_start: { sig: false }, emergency_end: { sig: false },   // emergency mode inside an operation session (manual, recorded as entered)                      // team decision documented in Clinical Exception Mode (a deviation, not an error)
+    monitor_obs: { sig: false, noConfirm: true }, // monitor change from a device feed (today: simulated); acknowledge or dismiss only
   };
 
   /**

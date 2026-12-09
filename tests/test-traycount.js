@@ -32,6 +32,10 @@
     t('speckles smaller than a sponge are ignored', () => { const r = c(grid(3).concat([[100, 110, 2, 2], [200, 100, 3, 2]])); return r.count === 3 || 'got ' + r.count; });
     t('a light background is refused instead of guessed', () => { const r = c([], { bg: 200, fg: 230, grad: 0 }); return r.count === 0 || 'got ' + r.count; });
     t('the smoother ignores a one-frame glitch', () => { const s = tc.smoother(5); [5, 5, 5, 9, 5].forEach((n) => s(n)); return s(5) === 5 || 'not 5'; });
+    t('every detection carries a confidence; clear separate pieces are high', () => { const r = c(grid(5)); return (r.blobs.every((b) => typeof b.conf === 'number') && r.unsure === 0 && r.sure === 5) || JSON.stringify([r.sure, r.unsure]); });
+    t('touching pieces are counted but flagged as uncertain (overlap)', () => { const r = c([[30, 30, 28, 22], [58, 30, 28, 22], [140, 70, 28, 22], [190, 30, 26, 24]]); return (r.unsure >= 2 && r.blobs.some((b) => b.why === 'overlap')) || JSON.stringify([r.count, r.unsure]); });
+    t('a piece cut by the tray edge is flagged as partly visible', () => { const r = tc.count(frame(W, H, grid(3).concat([[0, 60, 20, 22]])), W, H, { roi: { x: 0, y: 0, w: 1, h: 1 }, border: 0 }); return r.blobs.some((b) => b.why === 'edge') || 'no edge flag'; });
+    t('objects outside the fixed tray area are ignored', () => { const r = tc.count(frame(W, H, grid(3).concat([[2, 2, 14, 10]])), W, H, { roi: { x: 0.06, y: 0.1, w: 0.88, h: 0.85 } }); return r.count === 3 || 'got ' + r.count; });
     return rows;
   }
   return { title: 'Camera sponge count (experimental)', run };
